@@ -177,24 +177,30 @@ class Config:
             sub-schema = one-of-properties[key]
             break
 
-      if sub-schema:
-        if sub-schema["type"] == "integer":
-          if value is not int:
-            if value is not float:
-              // Should not happen, since the UI should have validated.
-              value = 0
-            else:
-              value = (value as float).to-int
-        else if sub-schema["type"] == "number":
-          if value is not float:
-            if value is not int:
-              // Should not happen, since the UI should have validated.
-              value = 0.0
-            else:
-              value = (value as int).to-float
-        else if sub-schema["type"] == "object":
-          fix-numbers_ --in-place value sub-schema
-        else if sub-schema["type"] == "array":
-          value.do: | item |
-            fix-numbers_ --in-place item sub-schema["items"]
-      value
+      sub-schema ? (fix-value_ value sub-schema) : value
+
+  /**
+  Converts the given $value to the type that the schema asks for.
+
+  JSON doesn't distinguish between integers and floating-point numbers.
+  Maps and lists are modified in place.
+  */
+  fix-value_ value/any schema/Map -> any:
+    type := schema.get "type"
+    if type == "integer":
+      if value is int: return value
+      if value is float: return (value as float).to-int
+      // Should not happen, since the UI should have validated.
+      return 0
+    if type == "number":
+      if value is float: return value
+      if value is int: return (value as int).to-float
+      // Should not happen, since the UI should have validated.
+      return 0.0
+    if type == "object":
+      fix-numbers_ --in-place value schema
+    else if type == "array" and value is List:
+      item-schema := schema.get "items"
+      if item-schema is Map:
+        (value as List).map --in-place: fix-value_ it item-schema
+    return value
